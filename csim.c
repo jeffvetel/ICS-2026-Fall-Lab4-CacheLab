@@ -58,8 +58,57 @@ static void usage(const char *prog)
  */
 static void access_cache(uint64_t addr)
 {
-    (void)addr;
-    (void)tick;
+    uint64_t set_index;
+    uint64_t tag;
+    line_t *set;
+    int empty_idx = -1;
+    int lru_idx = 0;
+
+    if (s == 0) {
+        set_index = 0;
+    } else {
+        set_index = (addr >> b) & (((uint64_t)1 << s) - 1);
+    }
+
+    if (s + b == 64) {
+        tag = 0;
+    } else {
+        tag = addr >> (s + b);
+    }
+
+    tick++;
+    set = &cache[(size_t)set_index * (size_t)E];
+
+    for (int i = 0; i < E; i++) {
+        if (set[i].valid && set[i].tag == tag) {
+            hits++;
+            set[i].last_used = tick;
+            if (verbose)
+                printf(" hit");
+            return;
+        }
+        if (!set[i].valid && empty_idx == -1) {
+            empty_idx = i;
+        }
+        if (set[i].valid && set[i].last_used < set[lru_idx].last_used) {
+            lru_idx = i;
+        }
+    }
+
+    misses++;
+    if (empty_idx != -1) {
+        set[empty_idx].valid = 1;
+        set[empty_idx].tag = tag;
+        set[empty_idx].last_used = tick;
+        if (verbose)
+            printf(" miss");
+    } else {
+        evictions++;
+        set[lru_idx].tag = tag;
+        set[lru_idx].last_used = tick;
+        if (verbose)
+            printf(" miss eviction");
+    }
 }
 
 /* replay - run every data access in the trace through the cache */
